@@ -1,7 +1,7 @@
 // Stavební deník – generátor listů k tisku (statická stránka, nic se neukládá na server)
 // V prohlížeči (localStorage) se pamatují jen údaje staveb, poslední čísla záznamů,
 // krátká historie textů (pro návaznost a styl) a rozepsaný koncept. Fotky jen do vytištění.
-import { generujZapis, nactiProjektZPdf, VYCHOZI_MODEL } from './ai.js';
+import { generujZapis, nactiProjektZPdf, overKlic, VYCHOZI_MODEL } from './ai.js';
 import { pocasiProDen, nejblizsiStanice } from './pocasi.js';
 import { pdfZaznamu, pdfUvodu, nazevSouboruZaznamu, nazevSouboruUvodu } from './pdf.js';
 
@@ -559,6 +559,7 @@ function nastaveniStranka() {
       <fieldset><legend>Psaní zápisů (Claude)</legend>
         <label for="klic">API klíč Anthropic</label>
         <input type="password" id="klic" autocomplete="off" value="${esc(n.klic ?? '')}" placeholder="sk-ant-…">
+        <div class="akce" style="margin-top:.5rem"><button type="button" id="btnOverit">Ověřit klíč</button><span class="male" id="stavKlice"></span></div>
         <div class="napoveda">Klíč získáte na console.anthropic.com → API Keys. Uloží se jen v tomto prohlížeči a posílá se jen přímo do Anthropic. Na každém zařízení (mobil, počítač) ho zadejte zvlášť.</div>
         <label for="model">Model</label>
         <select id="model">
@@ -576,6 +577,15 @@ function nastaveniStranka() {
         <input type="file" id="soubor" accept="application/json,.json" hidden>
       </div>
     </fieldset>`;
+  document.getElementById('btnOverit').onclick = async (e) => {
+    const $stav = document.getElementById('stavKlice');
+    $stav.textContent = '';
+    try {
+      await prubeh(e.currentTarget, 'Ověřuji', () => overKlic(document.getElementById('klic').value.trim()));
+      $stav.textContent = '✓ Klíč funguje – nezapomeňte uložit.';
+      $stav.style.color = 'var(--ok)';
+    } catch (err) { $stav.textContent = '✕ ' + err.message; $stav.style.color = 'var(--chyba)'; }
+  };
   document.getElementById('f').onsubmit = (e) => {
     e.preventDefault();
     uloz('nastaveni', { klic: document.getElementById('klic').value.trim(), model: document.getElementById('model').value });

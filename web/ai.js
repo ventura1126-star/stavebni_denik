@@ -158,6 +158,15 @@ export async function nactiProjektZPdf({ klic, model, soubory }) {
   return msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
 }
 
+/** Ověří API klíč levným dotazem (seznam modelů – nic se neúčtuje). */
+export async function overKlic(klic) {
+  if (!klic) throw new Error('Pole pro klíč je prázdné.');
+  if (!/^sk-ant-api\d+-/.test(klic)) throw new Error('Tohle nevypadá jako API klíč – musí začínat „sk-ant-api03-“. Zkopírujte ho v konzoli tlačítkem kopírovat.');
+  const client = new Anthropic({ apiKey: klic, dangerouslyAllowBrowser: true, maxRetries: 1 });
+  try { await client.models.retrieve(VYCHOZI_MODEL); }
+  catch (e) { throw prelozChybu(e); }
+}
+
 function prelozChybu(e) {
   if (e instanceof Anthropic.AuthenticationError) return new Error('Neplatný API klíč – zkontrolujte ho v Nastavení.');
   if (e instanceof Anthropic.PermissionDeniedError) return new Error('API klíč nemá oprávnění (zkontrolujte kredit na console.anthropic.com).');
