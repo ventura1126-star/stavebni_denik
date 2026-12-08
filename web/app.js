@@ -234,12 +234,19 @@ async function zapis() {
     await prubeh(btn, 'Načítám počasí', async () => {
       try { k.pocasi = await pocasiProDen({ lat: s.lat, lon: s.lon, datum: k.datum, wsi: s.stanice_wsi }); }
       catch (err) { k.pocasi = null; toast('Počasí: ' + err.message, true); }
-      btn.innerHTML = `<span class="nacitani"></span> ${klic ? 'Píšu zápis podle fotek…' : 'Připravuji zápis'}`;
-      const navrh = await generujZapis({
-        klic, model: nastaveni().model, stavba: s, zapis: k, fotky,
-        historie: (s.historie || []).filter((h) => h.cislo !== k.cislo).slice(0, HISTORIE),
-        predchoziPdf,
-      });
+      btn.innerHTML = `<span class="nacitani"></span> ${klic ? 'Píšu zápis podle fotek… (až 2 min, nezamykejte telefon)' : 'Připravuji zápis'}`;
+      // telefon se během psaní nesmí zamknout, jinak prohlížeč spojení s Claude přeruší
+      const zamekObrazovky = await navigator.wakeLock?.request('screen').catch(() => null);
+      let navrh;
+      try {
+        navrh = await generujZapis({
+          klic, model: nastaveni().model, stavba: s, zapis: k, fotky,
+          historie: (s.historie || []).filter((h) => h.cislo !== k.cislo).slice(0, HISTORIE),
+          predchoziPdf,
+        });
+      } finally {
+        zamekObrazovky?.release().catch(() => {});
+      }
       for (const [pole] of POLE_ZAPISU) k[pole] = navrh[pole] ?? '';
       k.upozorneni = navrh.upozorneni;
       fotky.forEach((x, i) => { if (!x.popisek) x.popisek = navrh.popisky_fotek[i] || ''; });

@@ -84,7 +84,7 @@ function kontext({ stavba, zapis, historie, predchoziPdf }) {
 export async function generujZapis({ klic, model, stavba, zapis, fotky, historie, predchoziPdf }) {
   if (!klic) return zakladniZapis({ zapis, fotky });
 
-  const client = new Anthropic({ apiKey: klic, dangerouslyAllowBrowser: true });
+  const client = new Anthropic({ apiKey: klic, dangerouslyAllowBrowser: true, maxRetries: 3 });
   const content = [];
   fotky.slice(0, MAX_FOTEK).forEach((f, i) => {
     content.push({ type: 'text', text: `Foto č. ${i + 1}` });
@@ -98,15 +98,15 @@ export async function generujZapis({ klic, model, stavba, zapis, fotky, historie
 
   let msg;
   try {
-    msg = await client.beta.messages.create({
+    msg = await client.beta.messages.stream({
       model: model || VYCHOZI_MODEL,
-      max_tokens: 16000,
+      max_tokens: 32000,
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
       output_config: { effort: 'medium', format: { type: 'json_schema', schema: SCHEMA } },
       system: SYSTEM,
       messages: [{ role: 'user', content }],
-    });
+    }).finalMessage();
   } catch (e) {
     throw prelozChybu(e);
   }
@@ -129,7 +129,7 @@ Nic nedomýšlej – co v dokumentaci není, vynech.`;
 /** Z PDF projektové dokumentace vytáhne přehled projektu pro pole „Znalost projektu“. */
 export async function nactiProjektZPdf({ klic, model, soubory }) {
   if (!klic) throw new Error('Pro načtení z PDF zadejte API klíč v Nastavení.');
-  const client = new Anthropic({ apiKey: klic, dangerouslyAllowBrowser: true });
+  const client = new Anthropic({ apiKey: klic, dangerouslyAllowBrowser: true, maxRetries: 3 });
   const content = [];
   for (const f of soubory) {
     const b64 = await new Promise((ok, chyba) => {
@@ -162,7 +162,10 @@ function prelozChybu(e) {
   if (e instanceof Anthropic.AuthenticationError) return new Error('Neplatný API klíč – zkontrolujte ho v Nastavení.');
   if (e instanceof Anthropic.PermissionDeniedError) return new Error('API klíč nemá oprávnění (zkontrolujte kredit na console.anthropic.com).');
   if (e instanceof Anthropic.RateLimitError) return new Error('Příliš mnoho požadavků – zkuste to za chvíli.');
-  if (e instanceof Anthropic.APIConnectionError) return new Error('Nelze se spojit s Claude – zkontrolujte připojení k internetu.');
+  if (e instanceof Anthropic.APIConnectionError) {
+    const detail = e.cause?.message || e.message || '';
+    return new Error('Spojení s Claude se přerušilo. Psaní zápisu trvá až 1–2 minuty – po tu dobu nezamykejte telefon, neodcházejte ze stránky a mějte signál, pak to zkuste znovu.' + (detail ? ` (Technicky: ${detail})` : ''));
+  }
   if (e instanceof Anthropic.APIError) return new Error(`Chyba Claude API (${e.status}): ${e.message}`);
   return e;
 }
